@@ -2,6 +2,7 @@ import "@pulse/core/env";
 import { checks, closeDb, db, eq, lt, monitors, runMigrations } from "@pulse/core";
 import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
+import { isOffline } from "./connectivity";
 import { log } from "./log";
 import { processMonitor } from "./process-monitor";
 
@@ -85,6 +86,7 @@ async function main() {
   await runMigrations();
   log.info("Database migrations up to date");
 
+  await isOffline(); // remember that the connection works, so losing it later is noticed
   await syncSchedulers(true);
   log.info(`Worker started (concurrency ${concurrency})`);
 

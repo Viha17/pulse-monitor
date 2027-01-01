@@ -29,7 +29,7 @@ export function summarize(sites: (Site & { downSince?: Date | null })[]): { tone
     return {
       tone: "warn",
       title: "Checks have stopped",
-      detail: `Nothing has been checked for ${formatDuration(Date.now() - last)}. The Pulse worker is probably not running, so the results below are old.`,
+      detail: `Nothing has been checked for ${formatDuration(Date.now() - last)}. Either the Pulse worker is not running or it has no internet connection, so the results below are old.`,
     };
   }
 

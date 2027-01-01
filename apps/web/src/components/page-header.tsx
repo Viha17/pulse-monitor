@@ -42,6 +42,7 @@ export function PageHeader({
               <Link
                 key={l.key}
                 href={l.href}
+                prefetch={false}
                 aria-current={active === l.key ? "page" : undefined}
                 className={`px-2 py-2 underline-offset-8 hover:underline sm:px-3 ${active === l.key ? "font-bold underline decoration-2" : ""}`}
               >

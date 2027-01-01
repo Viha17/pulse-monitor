@@ -22,7 +22,7 @@ export function OutageList({ outages, empty, showCause = true }: { outages: Outa
           <li key={o.id} className="grid gap-x-6 border-b border-line py-4 sm:grid-cols-[1fr_auto]">
             <p>
               {o.monitorName && (
-                <strong>{o.monitorId ? <Link href={`/monitors/${o.monitorId}`} className="hover:underline">{o.monitorName}</Link> : o.monitorName} </strong>
+                <strong>{o.monitorId ? <Link href={`/monitors/${o.monitorId}`} prefetch={false} className="hover:underline">{o.monitorName}</Link> : o.monitorName} </strong>
               )}
               {o.resolvedAt ? `${o.monitorName ? "was" : "Was"} down for ${length}` : <span className="font-semibold text-down">{o.monitorName ? "has" : "Has"} been down for {length}</span>}
             </p>

@@ -40,6 +40,7 @@ services:
       DATABASE_URL: postgres://pulse:pulse@postgres:5432/pulse
       REDIS_URL: redis://redis:6379
       RETENTION_DAYS: ${RETENTION_DAYS:-90}
+      INTERNET_CHECK_HOSTS: ${INTERNET_CHECK_HOSTS-1.1.1.1:443,8.8.8.8:443}
     depends_on:
       postgres:
         condition: service_healthy

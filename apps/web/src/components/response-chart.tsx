@@ -104,7 +104,7 @@ export function ResponseChart({ points, now, intervalSeconds }: { points: ChartP
           ))}
         </div>
       </div>
-      <figcaption className="mt-3 text-sm text-ink-soft">Lower is faster. Red areas are moments when checks failed. Gaps are times when Pulse was not running.</figcaption>
+      <figcaption className="mt-3 text-sm text-ink-soft">Lower is faster. Red areas are moments when checks failed. Gaps are times when Pulse was not running or had no internet.</figcaption>
     </figure>
   );
 }

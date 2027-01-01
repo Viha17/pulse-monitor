@@ -67,7 +67,7 @@ export default async function SitePage({ params }: Props) {
             <a href={m.url} target="_blank" rel="noreferrer" className="link break-all">{displayUrl(m.url)}</a>
             <p className="mt-1">
               {stale
-                ? "The Pulse worker is probably not running, so the results below are old. "
+                ? "Either the Pulse worker is not running or it has no internet connection, so the results below are old. "
                 : m.status === "down"
                   ? `${explainError(m.lastError)}. ${open ? `Down for ${formatDuration(Date.now() - open.startedAt.getTime())}. ` : ""}`
                   : m.status === "paused"

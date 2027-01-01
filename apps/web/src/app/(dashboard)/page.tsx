@@ -80,9 +80,9 @@ export default async function SitesPage() {
         actions={
           <>
             {summary.tone === "down" && down.length === 1 && (
-              <Link href={`/monitors/${down[0].id}`} className="btn-band">See what happened</Link>
+              <Link href={`/monitors/${down[0].id}`} prefetch={false} className="btn-band">See what happened</Link>
             )}
-            <Link href="/monitors/new" className="btn-band-main">Add a site</Link>
+            <Link href="/monitors/new" prefetch={false} className="btn-band-main">Add a site</Link>
           </>
         }
       />
@@ -117,7 +117,7 @@ export default async function SitesPage() {
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                       <h3 className="min-w-0 text-xl font-bold break-words">
                         {/* The link covers the whole row. */}
-                        <Link href={`/monitors/${m.id}`} className="after:absolute after:inset-0">{m.name}</Link>
+                        <Link href={`/monitors/${m.id}`} prefetch={false} className="after:absolute after:inset-0">{m.name}</Link>
                       </h3>
                       <StatusMark status={m.status} stale={stale} />
                     </div>

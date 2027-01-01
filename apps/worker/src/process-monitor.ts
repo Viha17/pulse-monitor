@@ -1,4 +1,5 @@
 import { and, checks, db, eq, incidents, isNull, monitors, type Monitor } from "@pulse/core";
+import { isLocalUrl, isOffline } from "./connectivity";
 import { nextState, shouldWarnSsl } from "./evaluate";
 import { runHttpCheck } from "./http-check";
 import { log } from "./log";
@@ -14,6 +15,14 @@ export async function processMonitor(monitorId: number): Promise<void> {
   if (!monitor || !monitor.isActive) return;
 
   const result = await runHttpCheck(monitor);
+
+  // No answer at all: make sure the problem isn't our own connection. If it is, this check
+  // says nothing about the site, so record nothing. The pages then show "Checks have stopped".
+  if (!result.ok && result.statusCode === null && !isLocalUrl(monitor.url) && (await isOffline())) {
+    log.warn(`Pulse itself is offline, skipped the check of ${monitor.name}`);
+    return;
+  }
+
   const now = new Date();
   const sslExpiresAt = await maybeCheckSsl(monitor, now);
 

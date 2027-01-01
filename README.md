@@ -26,7 +26,7 @@ Pulse visits your websites and APIs around the clock, messages you on Discord or
 ## Features
 
 - **HTTP(S) monitoring** at intervals down to 20 seconds, with GET/HEAD, timeouts, expected status codes and body keyword matching
-- **False-alarm protection.** A monitor only goes down after _N_ consecutive failures, so a single network blip doesn't page you
+- **False-alarm protection.** A monitor only goes down after _N_ consecutive failures, so a single network blip doesn't page you. If Pulse loses its own connection, it pauses judgement instead of reporting every site as down
 - **Incidents** open and close automatically, with downtime duration
 - **Alerts** to Discord, Slack or any JSON webhook when a site goes down, recovers, or its **SSL certificate** is about to expire
 - **Plain language.** The top of every page answers "is everything OK?" in one sentence, and raw errors such as `ENOTFOUND` become "This web address could not be found"
@@ -88,8 +88,11 @@ cp .env.example .env
 docker compose up -d        # Postgres on :5433, Redis on :6380
 npm install
 npm run db:migrate
-npm run dev                 # web on http://localhost:3000 + worker
+npm run build
+npm start                   # web on http://localhost:3000 + worker
 ```
+
+Working on the code? Use `npm run dev` instead: it reloads on every change, but is slower and needs much more memory.
 
 ## Deploy with Docker
 
@@ -137,6 +140,7 @@ curl -X DELETE .../api/monitors/1 -H "..."
 | `PULSE_SECRET` | _(password)_ | Key used to sign session cookies |
 | `PULSE_API_KEY` | _(empty)_ | Enables the REST API |
 | `RETENTION_DAYS` | `90` | Days of check history to keep (the status page shows 90) |
+| `INTERNET_CHECK_HOSTS` | `1.1.1.1:443,8.8.8.8:443` | Tried when a site gives no answer, to tell "the site is down" from "Pulse is offline". Empty switches it off |
 | `WORKER_CONCURRENCY` | `10` | Checks run in parallel per worker |
 
 ## Tech stack

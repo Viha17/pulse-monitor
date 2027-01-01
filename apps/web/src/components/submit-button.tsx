@@ -5,7 +5,7 @@ import { useFormStatus } from "react-dom";
 export function SubmitButton({
   children,
   pendingText,
-  className = "control-primary",
+  className = "btn-main",
 }: {
   children: React.ReactNode;
   pendingText?: string;

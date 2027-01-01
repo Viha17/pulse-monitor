@@ -1,5 +1,6 @@
 export * from "./schema";
 export * from "./alerts";
+export { explainError } from "./explain";
 export { db, closeDb } from "./client";
 export { runMigrations } from "./migrate";
 

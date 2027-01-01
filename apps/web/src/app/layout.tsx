@@ -1,29 +1,21 @@
 import type { Metadata } from "next";
-import { Archivo, Martian_Mono } from "next/font/google";
+import { Atkinson_Hyperlegible_Next } from "next/font/google";
 import "./globals.css";
 
-const archivo = Archivo({
+const atkinson = Atkinson_Hyperlegible_Next({
   subsets: ["latin"],
-  axes: ["wdth"],
-  variable: "--font-archivo",
-  display: "swap",
-});
-
-const martian = Martian_Mono({
-  subsets: ["latin"],
-  axes: ["wdth"],
-  variable: "--font-martian",
+  variable: "--font-atkinson",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: { default: "Pulse", template: "%s · Pulse" },
-  description: "Self-hosted uptime monitoring with alerts and a public status page.",
+  title: { default: "Pulse", template: "%s | Pulse" },
+  description: "Watches your websites and tells you when one stops working.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${archivo.variable} ${martian.variable}`}>
+    <html lang="en" className={atkinson.variable}>
       <body className="min-h-dvh">{children}</body>
     </html>
   );

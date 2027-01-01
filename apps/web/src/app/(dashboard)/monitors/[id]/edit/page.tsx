@@ -1,30 +1,27 @@
 import { db, eq, monitors } from "@pulse/core";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { updateMonitor } from "@/app/actions";
-import { ArrowLeft } from "@/components/icons";
 import { MonitorForm } from "@/components/monitor-form";
-import { catalogNo } from "@/components/state";
+import { PageHeader } from "@/components/page-header";
+import { requireAdmin } from "@/lib/auth";
 
-export const metadata = { title: "Edit monitor" };
+export const metadata = { title: "Edit site" };
 
-export default async function EditMonitorPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditSitePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin();
   const id = Number((await params).id);
-  if (!Number.isInteger(id)) notFound();
-
+  if (!Number.isSafeInteger(id) || id < 1 || id >= 2 ** 31) notFound();
   const [m] = await db.select().from(monitors).where(eq(monitors.id, id));
   if (!m) notFound();
 
   return (
-    <div>
-      <Link href={`/monitors/${id}`} className="caps inline-flex items-center gap-2 text-ink-2 transition-colors hover:text-ink">
-        <ArrowLeft /> {catalogNo(id)}
-      </Link>
-      <header className="mt-8 mb-10 max-w-4xl border-b border-ink pb-8">
-        <h1 className="display text-[clamp(2.5rem,5vw,4rem)]">Edit {m.name}</h1>
-        <p className="mt-4 text-ink-2">Changes apply from the next check. History is kept.</p>
-      </header>
-      <MonitorForm action={updateMonitor.bind(null, id)} values={m} submitLabel="Save changes" cancelHref={`/monitors/${id}`} />
-    </div>
+    <>
+      <PageHeader active="sites" title={`Edit ${m.name}`} detail="Changes apply from the next check. The history is kept." />
+      <main className="wrap pt-8 pb-20">
+        <div className="max-w-[34rem]">
+          <MonitorForm action={updateMonitor.bind(null, id)} values={m} submitLabel="Save changes" cancelHref={`/monitors/${id}`} />
+        </div>
+      </main>
+    </>
   );
 }

@@ -24,3 +24,6 @@ Thumbs.db
 **/.impeccable/*.json
 **/.impeccable/brief-body.md
 !**/.impeccable/design.json
+
+# Local knowledge graph
+graphify-out/

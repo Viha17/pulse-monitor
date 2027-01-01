@@ -1,10 +1,10 @@
 <div align="center">
 
-# 〰️ Pulse
+# Pulse
 
-**Self-hosted uptime monitoring with instant alerts and a public status page.**
+**Know when your website stops working.**
 
-Pulse checks your websites and APIs on a schedule, tells you on Discord or Slack the moment one goes down, and gives your users a clean status page.
+Pulse visits your websites and APIs around the clock, messages you on Discord or Slack when one goes down, and gives your users a public status page. Self-hosted, so the data stays yours.
 
 ![CI](https://github.com/Viha17/pulse-monitor/actions/workflows/ci.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
@@ -12,7 +12,16 @@ Pulse checks your websites and APIs on a schedule, tells you on Discord or Slack
 
 </div>
 
-<!-- Add a screenshot or GIF of the dashboard here: ![Dashboard](docs/dashboard.png) -->
+![The Sites page: a red band says "Customer API is down" and why, with every site listed below](docs/sites.jpg)
+
+<details>
+<summary>The public status page</summary>
+
+![The public status page with 90 days of history per service](docs/public-page.jpg)
+
+</details>
+
+<sub>Screenshots use demo data.</sub>
 
 ## Features
 
@@ -20,8 +29,10 @@ Pulse checks your websites and APIs on a schedule, tells you on Discord or Slack
 - **False-alarm protection.** A monitor only goes down after _N_ consecutive failures, so a single network blip doesn't page you
 - **Incidents** open and close automatically, with downtime duration
 - **Alerts** to Discord, Slack or any JSON webhook when a site goes down, recovers, or its **SSL certificate** is about to expire
-- **Dashboard** with live status, 24h sparklines, uptime (24h / 7d / 30d), average and p95 response time, and a hand-built SVG response chart
-- **Public status page** with 90-day uptime bars and an incident history
+- **Plain language.** The top of every page answers "is everything OK?" in one sentence, and raw errors such as `ENOTFOUND` become "This web address could not be found"
+- **Honest about itself.** If the worker stops, Pulse says "Checks have stopped" instead of showing old results as current
+- **History per site:** 24 hours of checks, a response-time chart, results for 24 hours / 7 days / 30 days, and a log of outages
+- **Public status page** with 90 days of history and recent outages
 - **REST API** secured with a bearer token
 - **One-command deploy** with Docker Compose
 
@@ -57,11 +68,13 @@ flowchart LR
 
 **BullMQ for scheduling instead of `setInterval`.** Repeatable jobs live in Redis, so they survive restarts. Concurrency is bounded, and you can scale to several worker processes without checking the same site twice.
 
-**The up/down logic is a pure state machine** (`apps/worker/src/evaluate.ts`). It doesn't touch the network or the database, so it's fully covered by unit tests: threshold handling, alert-once-while-down and recovery events.
+**The up/down logic is a pure state machine** (`apps/worker/src/evaluate.ts`). It doesn't touch the network or the database, so it's fully covered by unit tests: threshold handling, alert-once-while-down, recovery events and certificate warnings.
 
-**Stats are computed in SQL.** Uptime percentages use `count(*) filter (...)`, p95 uses `percentile_cont`, and sparklines use a `row_number()` window function. A composite index on `(monitor_id, checked_at desc)` keeps these fast, and the worker prunes raw checks older than `RETENTION_DAYS`.
+**Stats are computed in SQL.** Uptime percentages use `count(*) filter (...)`, p95 uses `percentile_cont`, and the history bars and charts are bucketed in the database, so a page never loads thousands of raw checks. A composite index on `(monitor_id, checked_at desc)` keeps these fast, and the worker prunes raw checks older than `RETENTION_DAYS`.
 
-**Secure by default.** The dashboard needs a password (HMAC-signed, httpOnly session cookie). Secrets are compared in constant time. The REST API stays disabled until you set an API key.
+**Results are written under a row lock.** A check can take seconds, and someone may pause or edit the site meanwhile. The worker re-reads the row with `SELECT ... FOR UPDATE` before saving, so it never overwrites a newer state, and it closes outages by current state rather than by transition, so pausing a site while it is down can't leave an outage open forever.
+
+**Every page checks the login itself.** In the App Router a check in the shared layout is not enough: the page still renders and its data ends up in the redirect response. Each page calls `requireAdmin()` before loading anything. Sessions are HMAC-signed httpOnly cookies, secrets are compared in constant time, and the REST API stays off until you set a key. **Without `PULSE_ADMIN_PASSWORD` the dashboard is open**, which is meant for local use only.
 
 ## Quick start (local development)
 
@@ -123,7 +136,7 @@ curl -X DELETE .../api/monitors/1 -H "..."
 | `PULSE_ADMIN_PASSWORD` | _(empty)_ | Dashboard password. **Required in production** |
 | `PULSE_SECRET` | _(password)_ | Key used to sign session cookies |
 | `PULSE_API_KEY` | _(empty)_ | Enables the REST API |
-| `RETENTION_DAYS` | `30` | Days of raw check history to keep |
+| `RETENTION_DAYS` | `90` | Days of check history to keep (the status page shows 90) |
 | `WORKER_CONCURRENCY` | `10` | Checks run in parallel per worker |
 
 ## Tech stack

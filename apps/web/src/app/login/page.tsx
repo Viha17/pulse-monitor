@@ -1,44 +1,26 @@
-"use client";
-
-import { useActionState } from "react";
-import { login } from "@/app/actions";
+import { redirect } from "next/navigation";
+import { LoginForm } from "@/components/login-form";
 import { Logo } from "@/components/logo";
-import { SubmitButton } from "@/components/submit-button";
+import { isAdmin } from "@/lib/auth";
 
-export default function LoginPage() {
-  const [state, action] = useActionState(login, {});
-  const error = state.errors?.password;
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Sign in" };
 
+export default async function LoginPage() {
+  // Already signed in, or no password is set at all: there is nothing to do here.
+  if (await isAdmin()) redirect("/");
   return (
-    <main className="grid min-h-dvh place-items-center px-5">
-      <form action={action} className="w-full max-w-sm">
+    <main className="grid min-h-dvh md:grid-cols-2">
+      <div className="flex flex-col justify-between gap-8 bg-up px-5 py-6 text-white sm:px-10 md:py-10">
         <Logo />
-        <h1 className="display mt-12 text-5xl">Sign in</h1>
-        <p className="mt-3 text-ink-2">Enter the admin password to manage monitors.</p>
-
-        <label htmlFor="password" className="caps mt-10 block border-t border-rule pt-5 text-ink">
-          Password
-        </label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoFocus
-          required
-          className="field mt-3"
-          autoComplete="current-password"
-          aria-invalid={!!error}
-          aria-describedby={error ? "password-error" : undefined}
-        />
-        {error && (
-          <p id="password-error" className="mt-2 text-[13px] text-down">
-            {error}. Try again.
-          </p>
-        )}
-        <SubmitButton pendingText="Signing in" className="control-primary mt-6 w-full">
-          Sign in
-        </SubmitButton>
-      </form>
+        <p className="max-w-[20ch] text-[clamp(1.75rem,4vw,3rem)] leading-tight font-bold">Know when your website stops working.</p>
+      </div>
+      <div className="flex items-start px-5 py-10 sm:px-10 md:items-center">
+        <div className="w-full max-w-sm">
+          <h1 className="pb-6 text-3xl font-bold">Sign in</h1>
+          <LoginForm />
+        </div>
+      </div>
     </main>
   );
 }

@@ -1,46 +1,41 @@
-export { formatDuration } from "@pulse/core";
+// Used by client components too: don't import @pulse/core (and with it the database) here.
 
-export function formatPercent(ratio: number | null | undefined): string {
-  if (ratio == null) return "-";
-  const pct = ratio * 100;
-  if (pct === 100) return "100%";
-  return `${pct >= 99.99 ? pct.toFixed(3) : pct.toFixed(2)}%`;
-}
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function formatMs(ms: number | null | undefined): string {
-  if (ms == null) return "-";
-  return ms >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${Math.round(ms)}ms`;
-}
-
-export function timeAgo(date: Date | null | undefined): string {
-  if (!date) return "never";
-  const s = Math.round((Date.now() - date.getTime()) / 1000);
-  if (s < 5) return "just now";
-  if (s < 60) return `${s}s ago`;
+/** "45 seconds", "3 minutes", "2 h 5 min", "3 days" */
+export function formatDuration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return plural(s, "second");
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return plural(m, "minute");
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
+  if (h < 24) return m % 60 ? `${h} h ${m % 60} min` : plural(h, "hour");
+  return plural(Math.floor(h / 24), "day");
 }
 
+export function timeAgo(date: Date, now = Date.now()): string {
+  const ms = now - date.getTime();
+  return ms < 5_000 ? "just now" : `${formatDuration(ms)} ago`;
+}
+
+/** "every 30 seconds", "every minute" */
 export function formatInterval(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
-  return `${Math.round(seconds / 3600)}h`;
+  const text = formatDuration(seconds * 1000);
+  return `every ${text.replace(/^1 (?=[a-z]+$)/, "")}`;
 }
 
-export function formatDateTime(date: Date): string {
-  return date.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+/** Rounds down, so 99.996% never reads as a perfect 100%. */
+export function formatPercent(ratio: number | null | undefined): string {
+  if (ratio == null) return "No data";
+  return `${Math.floor(ratio * 10_000) / 100}%`;
+}
+
+export function formatSeconds(ms: number | null | undefined): string {
+  return ms == null ? "No data" : `${(ms / 1000).toFixed(2)} s`;
 }
 
 export function daysUntil(date: Date | null): number | null {
-  if (!date) return null;
-  return Math.floor((date.getTime() - Date.now()) / 86_400_000);
+  return date ? Math.floor((date.getTime() - Date.now()) / 86_400_000) : null;
 }
+
+export const displayUrl = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");

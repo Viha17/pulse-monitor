@@ -39,7 +39,8 @@ A small, self-hosted, single-repo alternative to hosted uptime services: you own
 
 ## Brand Commitments
 
-- Name "Pulse" and the heartbeat line mark are preferred but not locked; the user is open to changing them if a stronger direction calls for it.
+- Name "Pulse" and the heartbeat line mark.
+- **Plain language, user-friendly first.** The owner rejected an earlier record-sleeve design (catalog numbers, radial dial, tracked capitals) because it had to be decoded. Anything that needs explaining is a bug.
 
 ## Evidence on Hand
 

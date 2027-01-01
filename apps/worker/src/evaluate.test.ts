@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateResponse, nextState } from "./evaluate";
+import { evaluateResponse, nextState, shouldWarnSsl } from "./evaluate";
 
 describe("evaluateResponse", () => {
   const base = { body: "", expectedStatus: null, keyword: null };
@@ -59,5 +59,23 @@ describe("nextState", () => {
 
   it("goes down on the first failure when the threshold is 1", () => {
     expect(nextState({ status: "up", consecutiveFailures: 0 }, false, 1).event).toBe("down");
+  });
+});
+
+describe("shouldWarnSsl", () => {
+  it("stays quiet while there is plenty of time", () => {
+    expect(shouldWarnSsl(null, 88)).toBe(false);
+    expect(shouldWarnSsl(16, 15)).toBe(false);
+  });
+
+  it("warns once per threshold, not on every check", () => {
+    expect(shouldWarnSsl(15, 14)).toBe(true);
+    expect(shouldWarnSsl(14, 14)).toBe(false);
+    expect(shouldWarnSsl(14, 13)).toBe(false);
+    expect(shouldWarnSsl(8, 7)).toBe(true);
+  });
+
+  it("warns straight away for a new monitor that is already close to expiry", () => {
+    expect(shouldWarnSsl(null, 5)).toBe(true);
   });
 });

@@ -1,3 +1,4 @@
+import { explainError } from "./explain";
 import type { ChannelType } from "./schema";
 
 export type AlertEvent =
@@ -31,11 +32,11 @@ export function formatDuration(ms: number): string {
 export function formatAlert(event: AlertEvent, bold: (s: string) => string = (s) => s): string {
   switch (event.kind) {
     case "down":
-      return `🔴 ${bold(event.monitor.name)} is DOWN: ${event.reason}\n${event.monitor.url}`;
+      return `🔴 ${bold(event.monitor.name)} is down. ${explainError(event.reason)}.\n${event.monitor.url}`;
     case "up":
       return event.downtimeMs == null
-        ? `🟢 ${bold(event.monitor.name)} is back UP\n${event.monitor.url}`
-        : `🟢 ${bold(event.monitor.name)} is back UP after ${formatDuration(event.downtimeMs)} of downtime\n${event.monitor.url}`;
+        ? `🟢 ${bold(event.monitor.name)} is working again\n${event.monitor.url}`
+        : `🟢 ${bold(event.monitor.name)} is working again after ${formatDuration(event.downtimeMs)}\n${event.monitor.url}`;
     case "ssl":
       return `⚠️ The SSL certificate for ${bold(event.monitor.name)} expires in ${event.daysLeft} day${event.daysLeft === 1 ? "" : "s"}\n${event.monitor.url}`;
     case "test":

@@ -1,12 +1,11 @@
 import { and, checks, db, eq, incidents, isNull, monitors, type Monitor } from "@pulse/core";
-import { nextState } from "./evaluate";
+import { nextState, shouldWarnSsl } from "./evaluate";
 import { runHttpCheck } from "./http-check";
 import { log } from "./log";
 import { notifyAll } from "./notify";
 import { getCertificateExpiry } from "./ssl";
 
 const SSL_CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
-const SSL_WARN_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Runs one check for a monitor and records the result, incidents and alerts. */
@@ -15,13 +14,19 @@ export async function processMonitor(monitorId: number): Promise<void> {
   if (!monitor || !monitor.isActive) return;
 
   const result = await runHttpCheck(monitor);
-  const state = nextState(monitor, result.ok, monitor.failureThreshold);
   const now = new Date();
-  const ssl = await maybeCheckSsl(monitor, now);
+  const sslExpiresAt = await maybeCheckSsl(monitor, now);
 
-  await db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx) => {
+    // The check itself can take seconds. Lock and re-read the row, so a monitor that was
+    // paused, edited or deleted in the meantime isn't overwritten with a stale state.
+    const [current] = await tx.select().from(monitors).where(eq(monitors.id, monitorId)).for("update");
+    if (!current || !current.isActive) return null;
+
+    const state = nextState(current, result.ok, current.failureThreshold);
+
     await tx.insert(checks).values({
-      monitorId: monitor.id,
+      monitorId,
       checkedAt: now,
       ok: result.ok,
       statusCode: result.statusCode,
@@ -37,44 +42,64 @@ export async function processMonitor(monitorId: number): Promise<void> {
         lastCheckedAt: now,
         lastResponseMs: result.responseMs,
         lastError: result.error,
-        ...(ssl && { sslExpiresAt: ssl.expiresAt, sslCheckedAt: now }),
+        ...(sslExpiresAt !== undefined && { sslCheckedAt: now }),
+        ...(sslExpiresAt && { sslExpiresAt }),
       })
-      .where(eq(monitors.id, monitor.id));
+      .where(eq(monitors.id, monitorId));
+
+    const open = and(eq(incidents.monitorId, monitorId), isNull(incidents.resolvedAt));
 
     if (state.event === "down") {
-      await tx.insert(incidents).values({ monitorId: monitor.id, startedAt: now, cause: result.error });
+      // A monitor resumed while still failing already has an open incident: keep that one.
+      const [existing] = await tx.select({ id: incidents.id }).from(incidents).where(open);
+      if (existing) return { event: null, downtimeMs: null };
+      await tx.insert(incidents).values({ monitorId, startedAt: now, cause: result.error });
+      return { event: "down" as const, downtimeMs: null };
     }
+
+    if (state.status === "up") {
+      // Close by state, not by transition: after pause and resume there is no down-to-up step.
+      const [closed] = await tx
+        .update(incidents)
+        .set({ resolvedAt: now })
+        .where(open)
+        .returning({ startedAt: incidents.startedAt });
+      if (closed || state.event === "up") {
+        return { event: "up" as const, downtimeMs: closed ? now.getTime() - closed.startedAt.getTime() : null };
+      }
+    }
+    return { event: null, downtimeMs: null };
   });
 
+  if (!outcome) return;
   const alertMonitor = { id: monitor.id, name: monitor.name, url: monitor.url };
 
-  if (state.event === "down") {
+  if (outcome.event === "down") {
     log.warn(`${monitor.name} is DOWN (${result.error})`);
     await notifyAll({ kind: "down", monitor: alertMonitor, reason: result.error ?? "Unknown error" });
-  }
-
-  if (state.event === "up") {
-    const resolved = await db
-      .update(incidents)
-      .set({ resolvedAt: now })
-      .where(and(eq(incidents.monitorId, monitor.id), isNull(incidents.resolvedAt)))
-      .returning({ startedAt: incidents.startedAt });
-    const downtimeMs = resolved[0] ? now.getTime() - resolved[0].startedAt.getTime() : null;
+  } else if (outcome.event === "up") {
     log.info(`${monitor.name} is back UP`);
-    await notifyAll({ kind: "up", monitor: alertMonitor, downtimeMs });
+    await notifyAll({ kind: "up", monitor: alertMonitor, downtimeMs: outcome.downtimeMs });
   }
 
-  if (ssl?.expiresAt) {
-    const daysLeft = Math.floor((ssl.expiresAt.getTime() - now.getTime()) / DAY_MS);
-    if (daysLeft <= SSL_WARN_DAYS) {
+  if (sslExpiresAt) {
+    const daysLeft = daysBetween(now, sslExpiresAt);
+    const previous =
+      monitor.sslExpiresAt && monitor.sslCheckedAt ? daysBetween(monitor.sslCheckedAt, monitor.sslExpiresAt) : null;
+    if (shouldWarnSsl(previous, daysLeft)) {
       await notifyAll({ kind: "ssl", monitor: alertMonitor, daysLeft: Math.max(0, daysLeft) });
     }
   }
 }
 
-/** Reads the certificate at most every 12 hours per monitor. */
-async function maybeCheckSsl(monitor: Monitor, now: Date): Promise<{ expiresAt: Date | null } | null> {
-  if (!monitor.url.startsWith("https://")) return null;
-  if (monitor.sslCheckedAt && now.getTime() - monitor.sslCheckedAt.getTime() < SSL_CHECK_EVERY_MS) return null;
-  return { expiresAt: await getCertificateExpiry(monitor.url) };
+const daysBetween = (from: Date, to: Date) => Math.floor((to.getTime() - from.getTime()) / DAY_MS);
+
+/**
+ * Reads the certificate at most every 12 hours per monitor.
+ * undefined = not due, null = couldn't be read.
+ */
+async function maybeCheckSsl(monitor: Monitor, now: Date): Promise<Date | null | undefined> {
+  if (!monitor.url.startsWith("https://")) return undefined;
+  if (monitor.sslCheckedAt && now.getTime() - monitor.sslCheckedAt.getTime() < SSL_CHECK_EVERY_MS) return undefined;
+  return getCertificateExpiry(monitor.url);
 }

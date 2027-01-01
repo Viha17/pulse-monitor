@@ -1,123 +1,86 @@
-import {
-  alertChannels,
-  asc,
-  checks,
-  db,
-  desc,
-  eq,
-  gte,
-  incidents,
-  inArray,
-  monitors,
-  sql,
-} from "@pulse/core";
+import { alertChannels, asc, checks, count, db, desc, eq, incidents, inArray, monitors, sql } from "@pulse/core";
 
-const HOUR = 3_600_000;
-const RIDGE_BUCKETS = 96;
-const hoursAgo = (h: number) => new Date(Date.now() - h * HOUR);
+/** One block in a history strip: how many checks ran in that period and how many failed. */
+export interface Slot {
+  total: number;
+  failed: number;
+}
+
+export const DAY_SLOTS = 48; // half hours
+const CHART_SLOTS = 288; // five minutes
 
 const uptimeExpr = sql<number | null>`(count(*) filter (where ${checks.ok}))::float8 / nullif(count(*), 0)`;
 const avgMsExpr = sql<number | null>`(avg(${checks.responseMs}) filter (where ${checks.ok}))::float8`;
+const lastDay = sql`${checks.checkedAt} > now() - interval '24 hours'`;
 
-export interface RecentCheck {
-  ok: boolean;
-  responseMs: number;
-  checkedAt: Date;
-}
+/** Index of a check within the last 24 hours, cut into n equal slots, oldest first. */
+const slotOfDay = (n: number) =>
+  sql<number>`least(${sql.raw(String(n - 1))}, greatest(0, floor(extract(epoch from (${checks.checkedAt} - (now() - interval '24 hours'))) / ${sql.raw(String(86_400 / n))})))::int`;
 
 export async function getDashboard() {
   const list = await db.select().from(monitors).orderBy(asc(monitors.id));
-  if (list.length === 0) return { windowSeconds: 86_400, monitors: [] };
-
   const ids = list.map((m) => m.id);
+  if (ids.length === 0) return [];
 
-  const stats = await db
-    .select({ monitorId: checks.monitorId, uptime: uptimeExpr, avgMs: avgMsExpr })
-    .from(checks)
-    .where(gte(checks.checkedAt, hoursAgo(24)))
-    .groupBy(checks.monitorId);
-
-  // Latest 40 checks per monitor for the sparkline, using a window function.
-  const recent = (await db.execute(sql`
-    select monitor_id, ok, response_ms, checked_at from (
-      select monitor_id, ok, response_ms, checked_at,
-             row_number() over (partition by monitor_id order by checked_at desc) as rn
-      from ${checks}
-      where checked_at > now() - interval '24 hours' and ${inArray(checks.monitorId, ids)}
-    ) t
-    where rn <= 24
-    order by checked_at asc
-  `)) as unknown as { monitor_id: number; ok: boolean; response_ms: number; checked_at: string | Date }[];
-
-  // 96 buckets per monitor for the ridgeline. The window is the last 24h, or since the
-  // first check when there is less history than that (minimum 30 minutes).
-  const [win] = (await db.execute(sql`
-    select extract(epoch from greatest(interval '30 minutes', least(interval '24 hours', now() - min(checked_at))))::float8 as seconds
-    from ${checks} where checked_at > now() - interval '24 hours'
-  `)) as unknown as { seconds: number | null }[];
-  const windowSeconds = win?.seconds ?? 86_400;
-  const bucketSeconds = windowSeconds / RIDGE_BUCKETS;
-
-  const buckets = (await db.execute(sql`
-    select monitor_id,
-           least(${RIDGE_BUCKETS - 1}, floor(extract(epoch from (${checks.checkedAt} - (now() - make_interval(secs => ${windowSeconds})))) / ${bucketSeconds}))::int as b,
-           (avg(response_ms) filter (where ok))::float8 as avg_ms,
-           bool_or(not ok) as failed
-    from ${checks}
-    where checked_at > now() - make_interval(secs => ${windowSeconds}) and ${inArray(checks.monitorId, ids)}
-    group by 1, 2
-  `)) as unknown as { monitor_id: number; b: number; avg_ms: number | null; failed: boolean }[];
-
-  const ridgeById = new Map<number, { buckets: (number | null)[]; failed: boolean[] }>();
-  for (const row of buckets) {
-    const entry = ridgeById.get(row.monitor_id) ?? {
-      buckets: new Array<number | null>(RIDGE_BUCKETS).fill(null),
-      failed: new Array<boolean>(RIDGE_BUCKETS).fill(false),
-    };
-    entry.buckets[row.b] = row.avg_ms;
-    entry.failed[row.b] = row.failed;
-    ridgeById.set(row.monitor_id, entry);
-  }
-
-  const open = await db
-    .select({ monitorId: incidents.monitorId, startedAt: incidents.startedAt })
-    .from(incidents)
-    .where(sql`${incidents.resolvedAt} is null and ${inArray(incidents.monitorId, ids)}`);
-  const openById = new Map(open.map((o) => [o.monitorId, o.startedAt]));
+  const mine = inArray(checks.monitorId, ids);
+  const [stats, slots, open] = await Promise.all([
+    db
+      .select({ monitorId: checks.monitorId, uptime: uptimeExpr, avgMs: avgMsExpr })
+      .from(checks)
+      .where(sql`${mine} and ${lastDay}`)
+      .groupBy(checks.monitorId),
+    db
+      .select({
+        monitorId: checks.monitorId,
+        slot: slotOfDay(DAY_SLOTS),
+        total: count(),
+        failed: sql<number>`(count(*) filter (where not ${checks.ok}))::int`,
+      })
+      .from(checks)
+      .where(sql`${mine} and ${lastDay}`)
+      .groupBy(checks.monitorId, sql`2`),
+    db
+      .select({ monitorId: incidents.monitorId, startedAt: incidents.startedAt })
+      .from(incidents)
+      .where(sql`${incidents.resolvedAt} is null and ${inArray(incidents.monitorId, ids)}`),
+  ]);
 
   const statsById = new Map(stats.map((s) => [s.monitorId, s]));
-  const recentById = new Map<number, RecentCheck[]>();
-  for (const r of recent) {
-    const arr = recentById.get(r.monitor_id) ?? [];
-    arr.push({ ok: r.ok, responseMs: r.response_ms, checkedAt: new Date(r.checked_at) });
-    recentById.set(r.monitor_id, arr);
-  }
+  const openById = new Map(open.map((o) => [o.monitorId, o.startedAt]));
+  const dayById = new Map(ids.map((id) => [id, Array.from({ length: DAY_SLOTS }, (): Slot => ({ total: 0, failed: 0 }))]));
+  for (const s of slots) dayById.get(s.monitorId)![s.slot] = { total: s.total, failed: s.failed };
 
-  return {
-    windowSeconds,
-    monitors: list.map((m) => ({
+  return list.map((m) => ({
     ...m,
     uptime24h: statsById.get(m.id)?.uptime ?? null,
     avgMs24h: statsById.get(m.id)?.avgMs ?? null,
-    recent: recentById.get(m.id) ?? [],
     downSince: openById.get(m.id) ?? null,
-    ridge: ridgeById.get(m.id) ?? {
-      buckets: new Array<number | null>(RIDGE_BUCKETS).fill(null),
-      failed: new Array<boolean>(RIDGE_BUCKETS).fill(false),
-    },
-  })),
-  };
+    day: dayById.get(m.id)!,
+  }));
 }
 
-/** Lightweight list for the navigation rail. */
-export async function getMonitorIndex() {
+export type DashboardMonitor = Awaited<ReturnType<typeof getDashboard>>[number];
+
+export async function getRecentOutages(limit: number) {
   return db
-    .select({ id: monitors.id, name: monitors.name, status: monitors.status })
-    .from(monitors)
-    .orderBy(asc(monitors.id));
+    .select({
+      id: incidents.id,
+      monitorId: monitors.id,
+      monitorName: monitors.name,
+      startedAt: incidents.startedAt,
+      resolvedAt: incidents.resolvedAt,
+      cause: incidents.cause,
+    })
+    .from(incidents)
+    .innerJoin(monitors, eq(monitors.id, incidents.monitorId))
+    .orderBy(desc(incidents.startedAt))
+    .limit(limit);
 }
 
-export type DashboardMonitor = Awaited<ReturnType<typeof getDashboard>>["monitors"][number];
+export async function hasAlertChannel(): Promise<boolean> {
+  const rows = await db.select({ id: alertChannels.id }).from(alertChannels).where(eq(alertChannels.enabled, true)).limit(1);
+  return rows.length > 0;
+}
 
 export async function getMonitorDetail(id: number) {
   const [monitor] = await db.select().from(monitors).where(eq(monitors.id, id));
@@ -135,17 +98,23 @@ export async function getMonitorDetail(id: number) {
     .where(sql`${checks.monitorId} = ${id} and ${checks.checkedAt} > now() - interval '30 days'`);
 
   const series = await db
-    .select({ checkedAt: checks.checkedAt, responseMs: checks.responseMs, ok: checks.ok })
+    .select({
+      slot: slotOfDay(CHART_SLOTS),
+      avgMs: avgMsExpr,
+      total: count(),
+      failed: sql<number>`(count(*) filter (where not ${checks.ok}))::int`,
+    })
     .from(checks)
-    .where(sql`${checks.monitorId} = ${id} and ${checks.checkedAt} > now() - interval '24 hours'`)
-    .orderBy(asc(checks.checkedAt));
+    .where(sql`${checks.monitorId} = ${id} and ${lastDay}`)
+    .groupBy(sql`1`)
+    .orderBy(sql`1`);
 
   const latest = await db
     .select()
     .from(checks)
     .where(eq(checks.monitorId, id))
     .orderBy(desc(checks.checkedAt))
-    .limit(15);
+    .limit(10);
 
   const history = await db
     .select()
@@ -171,7 +140,8 @@ export async function getStatusPage() {
     .select({
       monitorId: checks.monitorId,
       day: sql<string>`to_char(date_trunc('day', ${checks.checkedAt} at time zone 'UTC'), 'YYYY-MM-DD')`,
-      uptime: uptimeExpr,
+      total: count(),
+      failed: sql<number>`(count(*) filter (where not ${checks.ok}))::int`,
     })
     .from(checks)
     .where(sql`${inArray(checks.monitorId, ids)} and ${checks.checkedAt} > now() - interval '90 days'`)
@@ -191,24 +161,15 @@ export async function getStatusPage() {
     .orderBy(desc(incidents.startedAt))
     .limit(20);
 
-  const byMonitor = new Map<number, Map<string, number | null>>();
-  for (const d of daily) {
-    const days = byMonitor.get(d.monitorId) ?? new Map();
-    days.set(d.day, d.uptime);
-    byMonitor.set(d.monitorId, days);
-  }
+  const byMonitor = new Map<number, Map<string, Slot>>(ids.map((id) => [id, new Map()]));
+  for (const d of daily) byMonitor.get(d.monitorId)!.set(d.day, { total: d.total, failed: d.failed });
 
   return {
     monitors: list.map((m) => {
-      const days = byMonitor.get(m.id) ?? new Map<string, number | null>();
-      const values = [...days.values()].filter((v): v is number => v != null);
-      return {
-        id: m.id,
-        name: m.name,
-        status: m.status,
-        days,
-        uptime90d: values.length ? values.reduce((a, b) => a + b, 0) / values.length : null,
-      };
+      const days = byMonitor.get(m.id)!;
+      const total = [...days.values()].reduce((n, d) => n + d.total, 0);
+      const failed = [...days.values()].reduce((n, d) => n + d.failed, 0);
+      return { ...m, days, uptime90d: total ? 1 - failed / total : null };
     }),
     incidents: recentIncidents,
   };

@@ -55,3 +55,14 @@ export function nextState(prev: MonitorState, ok: boolean, failureThreshold: num
   const status = prev.status === "up" ? "up" : prev.status === "down" ? "down" : "pending";
   return { status, consecutiveFailures, event: null };
 }
+
+const SSL_WARN_AT_DAYS = [14, 7, 3, 1, 0];
+
+/**
+ * Warn once each time a certificate crosses 14, 7, 3, 1 or 0 days left,
+ * instead of repeating the same warning on every certificate check.
+ */
+export function shouldWarnSsl(previousDaysLeft: number | null, daysLeft: number): boolean {
+  const previous = previousDaysLeft ?? Infinity;
+  return SSL_WARN_AT_DAYS.some((t) => previous > t && daysLeft <= t);
+}

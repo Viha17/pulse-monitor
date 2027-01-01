@@ -8,14 +8,14 @@ export function ChannelTestButton({ id }: { id: number }) {
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   return (
-    <span className="inline-flex items-center gap-3">
+    <span className="inline-flex flex-wrap items-center gap-3">
       {result && (
-        <span role="status" className={`text-[13px] ${result.ok ? "text-ink-2" : "text-down"}`}>
+        <span role="status" className={`font-semibold ${result.ok ? "text-up" : "text-down"}`}>
           {result.message}
         </span>
       )}
-      <button type="button" disabled={pending} onClick={() => start(async () => setResult(await testChannel(id)))} className="control control-sm">
-        {pending ? "Sending" : "Send test"}
+      <button type="button" disabled={pending} onClick={() => start(async () => setResult(await testChannel(id)))} className="btn">
+        {pending ? "Sending" : "Send a test"}
       </button>
     </span>
   );

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import type { FormState } from "@/app/actions";
+import { formatInterval } from "@/lib/format";
 import { SubmitButton } from "./submit-button";
 
 interface Values {
@@ -17,34 +18,16 @@ interface Values {
   isPublic: boolean;
 }
 
-const INTERVALS = [
-  [30, "Every 30 seconds"],
-  [60, "Every minute"],
-  [120, "Every 2 minutes"],
-  [300, "Every 5 minutes"],
-  [600, "Every 10 minutes"],
-  [1800, "Every 30 minutes"],
-  [3600, "Every hour"],
-] as const;
+const INTERVALS = [30, 60, 120, 300, 600, 1800, 3600];
+const ADVANCED = ["keyword", "expectedStatus", "timeoutMs", "failureThreshold", "method"];
 
-/** One spec-sheet row: label and help on the left, the control on the right. */
-function Row({ id, label, help, error, children }: { id: string; label: string; help?: string; error?: string; children: React.ReactNode }) {
+function Field({ id, label, help, error, children }: { id: string; label: string; help?: string; error?: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-3 border-t border-rule py-5 md:grid-cols-[240px_1fr] md:gap-10">
-      <div>
-        <label htmlFor={id} className="caps block text-ink">
-          {label}
-        </label>
-        {help && <p className="mt-1.5 text-[13px] leading-snug text-ink-2">{help}</p>}
-      </div>
-      <div>
-        {children}
-        {error && (
-          <p id={`${id}-error`} className="mt-2 text-[13px] text-down">
-            {error}
-          </p>
-        )}
-      </div>
+    <div>
+      <label htmlFor={id} className="block font-bold">{label}</label>
+      {help && <p id={`${id}-help`} className="text-ink-soft">{help}</p>}
+      <div className="mt-2">{children}</div>
+      {error && <p id={`${id}-error`} role="alert" className="mt-1.5 font-semibold text-down">{error}</p>}
     </div>
   );
 }
@@ -62,61 +45,73 @@ export function MonitorForm({
 }) {
   const [state, formAction] = useActionState(action, {});
   const e = state.errors ?? {};
-  const intervalOptions = INTERVALS.some(([s]) => s === values.intervalSeconds)
-    ? INTERVALS
-    : [...INTERVALS, [values.intervalSeconds, `Every ${values.intervalSeconds} seconds`] as const];
-  const describe = (k: string) => (e[k] ? `${k}-error` : undefined);
+  const typed = state.values;
+  // After a rejected submit, show what the person typed instead of the starting values.
+  const val = (k: keyof Values) => (typed ? (typed[k] ?? "") : String(values[k] ?? ""));
+  const field = (k: keyof Values, help = false) => ({
+    id: k,
+    name: k,
+    defaultValue: val(k),
+    className: "field",
+    "aria-invalid": !!e[k],
+    "aria-describedby": [help && `${k}-help`, e[k] && `${k}-error`].filter(Boolean).join(" ") || undefined,
+  });
+  const intervals = [...new Set([...INTERVALS, values.intervalSeconds])].sort((a, b) => a - b);
+  const customised =
+    !!values.keyword || !!values.expectedStatus || values.timeoutMs !== 10_000 || values.failureThreshold !== 2 || values.method !== "GET";
 
   return (
-    <form action={formAction} className="max-w-4xl">
-      <h2 className="caps mb-1 text-ink-2">Target</h2>
-      <Row id="name" label="Name" help="How it appears on the dashboard and status page." error={e.name}>
-        <input id="name" name="name" defaultValue={values.name} placeholder="Nimaka Foods API" className="field" required aria-invalid={!!e.name} aria-describedby={describe("name")} />
-      </Row>
-      <Row id="url" label="URL" help="Full address including https://" error={e.url}>
-        <input id="url" name="url" type="url" defaultValue={values.url} placeholder="https://api.example.com/health" className="field num" required aria-invalid={!!e.url} aria-describedby={describe("url")} />
-      </Row>
-      <Row id="intervalSeconds" label="Check" error={e.intervalSeconds}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <select id="intervalSeconds" name="intervalSeconds" defaultValue={values.intervalSeconds} className="field">
-            {intervalOptions.map(([s, label]) => (
-              <option key={s} value={s}>
-                {label}
-              </option>
+    <form action={formAction} noValidate>
+      <div key={state.attempt ?? 0} className="space-y-7">
+        <Field id="url" label="Web address" error={e.url}>
+          <input {...field("url")} inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="example.com" autoFocus={!values.url} />
+        </Field>
+        <Field id="name" label="Name" help="What you want to call it. Shown in messages and on the public page." error={e.name}>
+          <input {...field("name", true)} placeholder="My portfolio" />
+        </Field>
+        <Field id="intervalSeconds" label="How often to check" error={e.intervalSeconds}>
+          <select {...field("intervalSeconds")}>
+            {intervals.map((s) => (
+              <option key={s} value={s}>{formatInterval(s).replace(/^e/, "E")}</option>
             ))}
           </select>
-          <select name="method" defaultValue={values.method} className="field" aria-label="HTTP method">
-            <option value="GET">GET request</option>
-            <option value="HEAD">HEAD request (no body)</option>
-          </select>
-        </div>
-      </Row>
-
-      <h2 className="caps mt-10 mb-1 text-ink-2">Down when</h2>
-      <Row id="expectedStatus" label="Status code is not" help="Leave empty to accept any 2xx or 3xx." error={e.expectedStatus}>
-        <input id="expectedStatus" name="expectedStatus" type="number" min={100} max={599} defaultValue={values.expectedStatus ?? ""} placeholder="Any 2xx / 3xx" className="field num sm:max-w-56" aria-invalid={!!e.expectedStatus} aria-describedby={describe("expectedStatus")} />
-      </Row>
-      <Row id="keyword" label="Body does not contain" help="Optional. GET requests only." error={e.keyword}>
-        <input id="keyword" name="keyword" defaultValue={values.keyword ?? ""} placeholder="ok" className="field num" aria-invalid={!!e.keyword} aria-describedby={describe("keyword")} />
-      </Row>
-      <Row id="timeoutMs" label="No response within" help="Milliseconds before the check counts as failed." error={e.timeoutMs}>
-        <input id="timeoutMs" name="timeoutMs" type="number" min={1000} max={60000} step={500} defaultValue={values.timeoutMs} className="field num sm:max-w-56" aria-invalid={!!e.timeoutMs} aria-describedby={describe("timeoutMs")} />
-      </Row>
-      <Row id="failureThreshold" label="Failures in a row" help="Checks that must fail before Pulse alerts. 2 filters out one-off network blips." error={e.failureThreshold}>
-        <input id="failureThreshold" name="failureThreshold" type="number" min={1} max={10} defaultValue={values.failureThreshold} className="field num sm:max-w-24" aria-invalid={!!e.failureThreshold} aria-describedby={describe("failureThreshold")} />
-      </Row>
-      <Row id="isPublic" label="Status page">
-        <label className="flex items-center gap-3 text-sm">
-          <input id="isPublic" type="checkbox" name="isPublic" defaultChecked={values.isPublic} className="size-4" />
-          List this monitor on the public status page
+        </Field>
+        <label className="flex items-start gap-3">
+          <input type="checkbox" name="isPublic" defaultChecked={typed ? typed.isPublic === "on" : values.isPublic} className="mt-0.5" />
+          <span>
+            Show on the public page
+            <span className="block text-ink-soft">Visitors see its name and whether it works, never its address.</span>
+          </span>
         </label>
-      </Row>
 
-      <div className="flex items-center justify-end gap-3 border-t border-rule pt-6">
-        <Link href={cancelHref} className="control">
-          Cancel
-        </Link>
-        <SubmitButton>{submitLabel}</SubmitButton>
+        <details open={customised || ADVANCED.some((k) => e[k])} className="border-y border-line">
+          <summary className="py-4 font-bold">More options</summary>
+          <div className="space-y-7 pb-7">
+            <p className="text-ink-soft">The standard settings suit most websites. Change these only if you need to.</p>
+            <Field id="keyword" label="Text that must be on the page" help="Catches pages that load but are broken. Leave empty to skip." error={e.keyword}>
+              <input {...field("keyword", true)} />
+            </Field>
+            <Field id="failureThreshold" label="Failed checks before you get a message" help="With 2, a single hiccup won't wake you up." error={e.failureThreshold}>
+              <input {...field("failureThreshold", true)} type="number" min={1} max={10} />
+            </Field>
+            <Field id="timeoutMs" label="Longest wait for an answer" help="In milliseconds. 10000 is 10 seconds." error={e.timeoutMs}>
+              <input {...field("timeoutMs", true)} type="number" min={1000} max={60000} step={500} />
+            </Field>
+            <Field id="expectedStatus" label="Expected HTTP status code" help="Leave empty to accept any normal answer (2xx or 3xx)." error={e.expectedStatus}>
+              <input {...field("expectedStatus", true)} type="number" min={100} max={599} />
+            </Field>
+            <Field id="method" label="Request type" help="HEAD skips the page content, so it can't look for text." error={e.method}>
+              <select {...field("method", true)}>
+                <option value="GET">GET (normal visit)</option>
+                <option value="HEAD">HEAD (headers only)</option>
+              </select>
+            </Field>
+          </div>
+        </details>
+      </div>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <SubmitButton pendingText="Saving">{submitLabel}</SubmitButton>
+        <Link href={cancelHref} className="btn">Cancel</Link>
       </div>
     </form>
   );

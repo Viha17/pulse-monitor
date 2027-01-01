@@ -3,14 +3,14 @@ import { z } from "zod";
 const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
 
 export const monitorInput = z.object({
-  name: z.string().trim().min(1, "Name is required").max(100),
+  name: z.string().trim().min(1, "Give the site a name").max(100),
   url: z
     .string()
     .trim()
-    .url("Enter a valid URL")
+    .url("That doesn't look like a web address. Try something like example.com")
     .refine((u) => /^https?:\/\//i.test(u), "URL must start with http:// or https://"),
   method: z.enum(["GET", "HEAD"]),
-  intervalSeconds: z.coerce.number().int().min(20, "Minimum interval is 20 seconds").max(86_400),
+  intervalSeconds: z.coerce.number().int().min(20, "The shortest interval is 20 seconds").max(86_400),
   timeoutMs: z.coerce.number().int().min(1_000).max(60_000),
   expectedStatus: z.preprocess(blankToNull, z.coerce.number().int().min(100).max(599).nullable()),
   keyword: z.preprocess(blankToNull, z.string().trim().max(200).nullable()),
@@ -30,10 +30,16 @@ export const monitorDefaults = {
   isPublic: true,
 } as const;
 
+/** People type "example.com". Assume https unless they say otherwise. */
+const withScheme = (v: FormDataEntryValue | null) => {
+  const url = String(v ?? "").trim();
+  return !url || /^[a-z]+:\/\//i.test(url) ? url : `https://${url}`;
+};
+
 export function monitorFromForm(form: FormData) {
   return monitorInput.safeParse({
     name: form.get("name"),
-    url: form.get("url"),
+    url: withScheme(form.get("url")),
     method: form.get("method") ?? "GET",
     intervalSeconds: form.get("intervalSeconds"),
     timeoutMs: form.get("timeoutMs"),
@@ -45,13 +51,13 @@ export function monitorFromForm(form: FormData) {
 }
 
 export const channelInput = z.object({
-  name: z.string().trim().min(1, "Name is required").max(100),
+  name: z.string().trim().min(1, "Give the channel a name").max(100),
   type: z.enum(["discord", "slack", "webhook"]),
   url: z
     .string()
     .trim()
-    .url("Enter a valid webhook URL")
-    .refine((u) => u.startsWith("https://"), "Webhook URLs must use https://"),
+    .url("Paste the full webhook address")
+    .refine((u) => u.startsWith("https://"), "The webhook address must start with https://"),
 });
 
 /** Flattens zod issues into { field: message } for forms. */

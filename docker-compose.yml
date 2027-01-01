@@ -39,7 +39,7 @@ services:
     environment:
       DATABASE_URL: postgres://pulse:pulse@postgres:5432/pulse
       REDIS_URL: redis://redis:6379
-      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      RETENTION_DAYS: ${RETENTION_DAYS:-90}
     depends_on:
       postgres:
         condition: service_healthy

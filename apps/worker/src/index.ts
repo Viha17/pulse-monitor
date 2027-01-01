@@ -8,7 +8,7 @@ import { processMonitor } from "./process-monitor";
 const QUEUE = "monitor-checks";
 const SYNC_EVERY_MS = 10_000;
 const RETENTION_EVERY_MS = 60 * 60 * 1000;
-const retentionDays = Number(process.env.RETENTION_DAYS ?? 30);
+const retentionDays = Number(process.env.RETENTION_DAYS ?? 90);
 const concurrency = Number(process.env.WORKER_CONCURRENCY ?? 10);
 
 const connection = new Redis(process.env.REDIS_URL ?? "redis://localhost:6380", {

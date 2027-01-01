@@ -76,7 +76,7 @@ flowchart LR
 
 **Results are written under a row lock.** A check can take seconds, and someone may pause or edit the site meanwhile. The worker re-reads the row with `SELECT ... FOR UPDATE` before saving, so it never overwrites a newer state, and it closes outages by current state rather than by transition, so pausing a site while it is down can't leave an outage open forever.
 
-**Every page checks the login itself.** In the App Router a check in the shared layout is not enough: the page still renders and its data ends up in the redirect response. Each page calls `requireAdmin()` before loading anything. Sessions are HMAC-signed httpOnly cookies, secrets are compared in constant time, and the REST API stays off until you set a key. **Without `PULSE_ADMIN_PASSWORD` the dashboard is open**, which is meant for local use only.
+**Every page checks the login itself.** In the App Router a check in the shared layout is not enough: the page still renders and its data ends up in the redirect response. Each page calls `requireAdmin()` before loading anything. After five wrong passwords a visitor waits 15 minutes, with an overall limit for guessing spread over many addresses. Sessions are HMAC-signed httpOnly cookies, secrets are compared in constant time, and the REST API stays off until you set a key. **Without `PULSE_ADMIN_PASSWORD` the dashboard is open**, which is meant for local use only.
 
 ## Quick start (local development)
 

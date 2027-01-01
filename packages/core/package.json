@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./env": "./src/env.ts",
-    "./explain": "./src/explain.ts"
+    "./explain": "./src/explain.ts",
+    "./throttle": "./src/throttle.ts"
   },
   "scripts": {
     "generate": "drizzle-kit generate",

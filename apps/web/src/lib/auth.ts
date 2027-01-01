@@ -1,8 +1,14 @@
+import { createThrottle } from "@pulse/core/throttle";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 const COOKIE = "pulse_session";
+
+// On globalThis, so every server bundle in this process counts the same failures.
+const store = globalThis as unknown as { __pulseLogins?: ReturnType<typeof createThrottle> };
+const logins = (store.__pulseLogins ??= createThrottle({ perKey: 5, total: 50, windowMs: 15 * 60_000 }));
+
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
 export function authEnabled(): boolean {
@@ -37,8 +43,25 @@ export async function requireAdmin(): Promise<void> {
   if (!(await isAdmin())) redirect("/login");
 }
 
-export async function signIn(password: string): Promise<boolean> {
-  if (!authEnabled() || !safeEqual(password, process.env.PULSE_ADMIN_PASSWORD!)) return false;
+/** The last address is the one our own proxy added. Earlier ones come from the visitor and can be faked. */
+async function visitorAddress(): Promise<string> {
+  return (await headers()).get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";
+}
+
+/** Returns an error message, or null when the person is now signed in. */
+export async function signIn(password: string): Promise<string | null> {
+  const address = await visitorAddress();
+  const wait = logins.waitMs(address);
+  if (wait > 0) {
+    const minutes = Math.ceil(wait / 60_000);
+    return `Too many wrong passwords. Wait ${minutes} minute${minutes === 1 ? "" : "s"}, then try again.`;
+  }
+  if (!authEnabled() || !safeEqual(password, process.env.PULSE_ADMIN_PASSWORD!)) {
+    logins.fail(address);
+    return "That password is not right. Try again.";
+  }
+  logins.clear(address);
+
   // Browsers drop "secure" cookies on plain http, which would make login fail silently
   // on a self-hosted http://192.168.x.x address. So only set it when the visitor uses https.
   const https = (await headers()).get("x-forwarded-proto")?.split(",")[0].trim() === "https";
@@ -49,7 +72,7 @@ export async function signIn(password: string): Promise<boolean> {
     path: "/",
     maxAge: MAX_AGE,
   });
-  return true;
+  return null;
 }
 
 export async function signOut(): Promise<void> {

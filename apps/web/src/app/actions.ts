@@ -116,8 +116,8 @@ export async function testChannel(id: number): Promise<{ ok: boolean; message: s
 // ---- Session --------------------------------------------------------------
 
 export async function login(_prev: FormState, form: FormData): Promise<FormState> {
-  const ok = await signIn(String(form.get("password") ?? ""));
-  if (!ok) return { errors: { password: "That password is not right. Try again." } };
+  const error = await signIn(String(form.get("password") ?? ""));
+  if (error) return { errors: { password: error } };
   redirect("/");
 }
 

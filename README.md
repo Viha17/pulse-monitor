@@ -23,18 +23,29 @@ Pulse visits your websites and APIs around the clock, messages you on Discord or
 
 <sub>Screenshots use demo data.</sub>
 
+## How it works
+
+1. You add a website or API by typing its address.
+2. Pulse visits it on a schedule you choose, for example every minute.
+3. One failed visit is ignored. After two in a row, Pulse records an outage and messages you.
+4. When the site works again, Pulse closes the outage and tells you how long it lasted.
+
 ## Features
 
-- **HTTP(S) monitoring** at intervals down to 20 seconds, with GET/HEAD, timeouts, expected status codes and body keyword matching
-- **False-alarm protection.** A monitor only goes down after _N_ consecutive failures, so a single network blip doesn't page you. If Pulse loses its own connection, it pauses judgement instead of reporting every site as down
-- **Incidents** open and close automatically, with downtime duration
-- **Alerts** to Discord, Slack or any JSON webhook when a site goes down, recovers, or its **SSL certificate** is about to expire
-- **Plain language.** The top of every page answers "is everything OK?" in one sentence, and raw errors such as `ENOTFOUND` become "This web address could not be found"
-- **Honest about itself.** If the worker stops, Pulse says "Checks have stopped" instead of showing old results as current
-- **History per site:** 24 hours of checks, a response-time chart, results for 24 hours / 7 days / 30 days, and a log of outages
-- **Public status page** with 90 days of history and recent outages
-- **REST API** secured with a bearer token
-- **One-command deploy** with Docker Compose
+**Checks**
+- Any HTTP(S) address, with a time limit, expected status code and text that must be on the page
+- SSL certificates: a warning at 14, 7, 3 and 1 days before they expire
+- Few false alarms: several failures in a row are needed, and if Pulse loses its own connection it doesn't blame your sites
+
+**What you see**
+- One plain sentence at the top: "Everything is working" or "Customer API is down", and why
+- Per site: 24 hours of checks, a response-time chart, results over 24 hours, 7 and 30 days, and every outage
+- "Checks have stopped" when the checker isn't running, instead of old results that look current
+
+**Sharing and automation**
+- A public status page with 90 days of history. It never shows addresses or error details
+- Messages to Discord, Slack or any JSON webhook
+- A REST API with a bearer token
 
 ## Architecture
 
@@ -78,7 +89,7 @@ flowchart LR
 
 **Every page checks the login itself.** In the App Router a check in the shared layout is not enough: the page still renders and its data ends up in the redirect response. Each page calls `requireAdmin()` before loading anything. After five wrong passwords a visitor waits 15 minutes, with an overall limit for guessing spread over many addresses. Sessions are HMAC-signed httpOnly cookies, secrets are compared in constant time, and the REST API stays off until you set a key. **Without `PULSE_ADMIN_PASSWORD` the dashboard is open**, which is meant for local use only.
 
-## Quick start (local development)
+## Run it on your computer
 
 Requirements: Node.js 22+ and Docker.
 
@@ -94,16 +105,20 @@ npm run build
 npm start                   # web on http://localhost:3000 + worker
 ```
 
+Open http://localhost:3000 and add your first site. Your sites are stored in your own database, never in this repository.
+
 Working on the code? Use `npm run dev` instead: it reloads on every change, but is slower and needs much more memory.
 
-## Deploy with Docker
+## Put it on a server
+
+Everything runs in Docker, and CI starts this exact setup on every push.
 
 ```bash
 cp .env.example .env        # set PULSE_ADMIN_PASSWORD, PULSE_SECRET and optionally PULSE_API_KEY
 docker compose --profile app up -d --build
 ```
 
-This starts Postgres, Redis, the worker (which runs migrations on boot) and the web app on port 3000.
+This starts Postgres, Redis, the worker (which runs migrations on boot) and the web app on port 3000. Put a reverse proxy with HTTPS in front of it, such as Caddy or nginx. Postgres and Redis only listen on the server itself.
 
 ## REST API
 
@@ -138,7 +153,7 @@ curl -X DELETE .../api/monitors/1 -H "..."
 | --- | --- | --- |
 | `DATABASE_URL` | `postgres://pulse:pulse@localhost:5433/pulse` | Postgres connection string |
 | `REDIS_URL` | `redis://localhost:6380` | Redis connection string |
-| `PULSE_ADMIN_PASSWORD` | _(empty)_ | Dashboard password. **Required in production** |
+| `PULSE_ADMIN_PASSWORD` | _(empty)_ | Dashboard password. **Set this before anyone else can reach Pulse** |
 | `PULSE_SECRET` | _(password)_ | Key used to sign session cookies |
 | `PULSE_API_KEY` | _(empty)_ | Enables the REST API |
 | `RETENTION_DAYS` | `90` | Days of check history to keep (the status page shows 90) |

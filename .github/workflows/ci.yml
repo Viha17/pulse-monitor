@@ -49,3 +49,42 @@ jobs:
 
       - name: Build web app
         run: npm run build
+
+  docker:
+    name: Full Docker deployment
+    runs-on: ubuntu-latest
+    env:
+      PULSE_ADMIN_PASSWORD: ci-password
+      PULSE_SECRET: ci-secret
+      PULSE_API_KEY: ci-key
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start everything like the README says
+        run: |
+          cp .env.example .env
+          docker compose --profile app up -d --build
+
+      - name: Wait for the web app
+        run: timeout 60 sh -c 'until curl -sf localhost:3000/api/health; do sleep 1; done'
+
+      - name: The dashboard is locked, the public page is open
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3000/)" = 307
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3000/status)" = 200
+
+      - name: A working and a broken site are told apart
+        run: |
+          add() { curl -sf localhost:3000/api/monitors -H "Authorization: Bearer $PULSE_API_KEY" -H "Content-Type: application/json" -d "$1" > /dev/null; }
+          add '{"name":"Good","url":"http://web:3000/api/health","intervalSeconds":20}'
+          add '{"name":"Bad","url":"http://web:3000/nope","intervalSeconds":20,"failureThreshold":1}'
+          for i in $(seq 1 45); do
+            states=$(curl -s localhost:3000/api/monitors -H "Authorization: Bearer $PULSE_API_KEY" | jq -r '[.data[] | "\(.name)=\(.status)"] | join(" ")')
+            [ "$states" = "Good=up Bad=down" ] && echo "$states" && exit 0
+            sleep 1
+          done
+          echo "Unexpected: $states"; exit 1
+
+      - name: Logs
+        if: failure()
+        run: docker compose --profile app logs --tail 50

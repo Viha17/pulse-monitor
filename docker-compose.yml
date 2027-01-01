@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: pulse
       POSTGRES_DB: pulse
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432" # this machine only: the default password is public
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -22,7 +22,7 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379" # this machine only: Redis has no password
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

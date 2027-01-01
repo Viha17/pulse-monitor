@@ -1,6 +1,7 @@
 import { asc, db, monitors } from "@pulse/core";
 import { NextResponse } from "next/server";
 import { checkApiKey, readJson, validationError } from "@/lib/api";
+import { clearStatusCache } from "@/lib/status-cache";
 import { monitorDefaults, monitorInput } from "@/lib/validation";
 
 export async function GET(req: Request) {
@@ -24,5 +25,6 @@ export async function POST(req: Request) {
   if (!parsed.success) return validationError(parsed.error);
 
   const [created] = await db.insert(monitors).values(parsed.data).returning();
+  clearStatusCache();
   return NextResponse.json({ data: created }, { status: 201 });
 }

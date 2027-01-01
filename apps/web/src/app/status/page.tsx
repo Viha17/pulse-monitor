@@ -6,7 +6,7 @@ import { StatusMark } from "@/components/status-mark";
 import { Ago } from "@/components/time";
 import { formatPercent } from "@/lib/format";
 import { isStale, type Tone } from "@/lib/health";
-import { getStatusPage } from "@/lib/queries";
+import { getCachedStatusPage } from "@/lib/status-cache";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Service status" };
@@ -19,7 +19,7 @@ function lastDays(): string[] {
 }
 
 export default async function StatusPage() {
-  const { monitors, incidents } = await getStatusPage();
+  const { monitors, incidents } = await getCachedStatusPage();
   const active = monitors.filter((m) => m.isActive);
   const down = active.filter((m) => m.status === "down");
   const checked = active.map((m) => m.lastCheckedAt?.getTime() ?? 0);

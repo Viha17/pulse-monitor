@@ -72,6 +72,8 @@ flowchart LR
 
 **Stats are computed in SQL.** Uptime percentages use `count(*) filter (...)`, p95 uses `percentile_cont`, and the history bars and charts are bucketed in the database, so a page never loads thousands of raw checks. A composite index on `(monitor_id, checked_at desc)` keeps these fast, and the worker prunes raw checks older than `RETENTION_DAYS`.
 
+**The public page shares one result.** Strangers open it, often all at once during an outage. Counting 90 days of checks for five sites (648,000 rows) takes about a second, so the result is kept in memory for 15 seconds and shared by every visitor. Changing a site clears it immediately.
+
 **Results are written under a row lock.** A check can take seconds, and someone may pause or edit the site meanwhile. The worker re-reads the row with `SELECT ... FOR UPDATE` before saving, so it never overwrites a newer state, and it closes outages by current state rather than by transition, so pausing a site while it is down can't leave an outage open forever.
 
 **Every page checks the login itself.** In the App Router a check in the shared layout is not enough: the page still renders and its data ends up in the redirect response. Each page calls `requireAdmin()` before loading anything. Sessions are HMAC-signed httpOnly cookies, secrets are compared in constant time, and the REST API stays off until you set a key. **Without `PULSE_ADMIN_PASSWORD` the dashboard is open**, which is meant for local use only.

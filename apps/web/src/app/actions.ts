@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ZodError } from "zod";
 import { requireAdmin, signIn, signOut } from "@/lib/auth";
+import { clearStatusCache } from "@/lib/status-cache";
 import { channelInput, fieldErrors, monitorFromForm } from "@/lib/validation";
 
 export interface FormState {
@@ -29,6 +30,7 @@ export async function createMonitor(_prev: FormState, form: FormData): Promise<F
   if (!parsed.success) return rejected(parsed.error, form);
 
   const [created] = await db.insert(monitors).values(parsed.data).returning({ id: monitors.id });
+  clearStatusCache();
   revalidatePath("/");
   redirect(`/monitors/${created.id}`);
 }
@@ -39,6 +41,7 @@ export async function updateMonitor(id: number, _prev: FormState, form: FormData
   if (!parsed.success) return rejected(parsed.error, form);
 
   await db.update(monitors).set(parsed.data).where(eq(monitors.id, id));
+  clearStatusCache();
   revalidatePath("/");
   revalidatePath(`/monitors/${id}`);
   redirect(`/monitors/${id}`);
@@ -57,6 +60,7 @@ export async function togglePause(id: number): Promise<void> {
         : { isActive: true, status: "pending", consecutiveFailures: 0 },
     )
     .where(eq(monitors.id, id));
+  clearStatusCache();
   revalidatePath("/");
   revalidatePath(`/monitors/${id}`);
 }
@@ -64,6 +68,7 @@ export async function togglePause(id: number): Promise<void> {
 export async function deleteMonitor(id: number): Promise<void> {
   await requireAdmin();
   await db.delete(monitors).where(eq(monitors.id, id));
+  clearStatusCache();
   revalidatePath("/");
   redirect("/");
 }

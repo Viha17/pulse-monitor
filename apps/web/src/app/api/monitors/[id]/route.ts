@@ -1,6 +1,7 @@
 import { checks, db, desc, eq, monitors } from "@pulse/core";
 import { NextResponse } from "next/server";
 import { checkApiKey, parseId, readJson, validationError } from "@/lib/api";
+import { clearStatusCache } from "@/lib/status-cache";
 import { monitorInput } from "@/lib/validation";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -44,6 +45,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
 
   const [updated] = await db.update(monitors).set(parsed.data).where(eq(monitors.id, id)).returning();
+  clearStatusCache();
   return updated ? NextResponse.json({ data: updated }) : notFound();
 }
 
@@ -54,5 +56,6 @@ export async function DELETE(req: Request, { params }: Ctx) {
   if (!id) return notFound();
 
   const deleted = await db.delete(monitors).where(eq(monitors.id, id)).returning({ id: monitors.id });
+  clearStatusCache();
   return deleted.length ? new NextResponse(null, { status: 204 }) : notFound();
 }
